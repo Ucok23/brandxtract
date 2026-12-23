@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Benchmarks — brandxtract</title>
+  <meta name="description" content="130-site held-out benchmark, candidate recall ceilings, profiling fixes, and error analysis for brandxtract." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="./index.html">brandxtract</a>
+      <nav class="nav">
+        <a href="./index.html">Playground</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./benchmarks.html" class="active">Benchmarks</a>
+        <a href="https://github.com/Ucok23/brandxtract" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <h1>Benchmarks &amp; Engineering Notes</h1>
+      <p>
+        Empirical evaluation on <strong>862 deduplicated real websites</strong> (732 dev with 5-fold GroupKFold CV, 130 strictly held-out test sites) comparing naive frequency, rule-based heuristics, and 9 float16-quantized LightGBM models.
+      </p>
+      <div class="spec-line">
+        <span><strong>60.4 KB</strong> gzip total (54.0 KB brotli)</span>
+        <span>·</span>
+        <span><strong>33.5 KB</strong> gzip weights (612 trees)</span>
+        <span>·</span>
+        <span><strong>0.000000</strong> Python↔TS parity diff</span>
+      </div>
+    </section>
+
+    <div class="article" style="max-width: 920px;">
+      <section>
+        <h2>1. Held-Out Benchmark (130 Unique Unseen Websites)</h2>
+        <p>Color accuracy is measured at OKLab <code>ΔE &lt; 0.065</code> against a headless Chromium Playwright Computed-Style Oracle (excluding browser-default <code>#0000ee</code> links and inverted hero-banner text matching body background).</p>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th class="num">Theme</th>
+                <th class="num">Primary (ΔE)</th>
+                <th class="num">Background</th>
+                <th class="num">Surface</th>
+                <th class="num">Text</th>
+                <th class="num">Font</th>
+                <th class="num">Logo</th>
+                <th class="num">p50</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Naive Frequency</td>
+                <td class="num">71.0%</td>
+                <td class="num">44.6% (0.181)</td>
+                <td class="num">56.9%</td>
+                <td class="num">17.9%</td>
+                <td class="num">29.5%</td>
+                <td class="num">25.0%</td>
+                <td class="num">14.6%</td>
+                <td class="num">20.9 ms</td>
+              </tr>
+              <tr>
+                <td>Rule-Based Heuristic</td>
+                <td class="num">75.8%</td>
+                <td class="num">45.8% (0.187)</td>
+                <td class="num">64.6%</td>
+                <td class="num">64.1%</td>
+                <td class="num">43.8%</td>
+                <td class="num">39.8%</td>
+                <td class="num">52.4%</td>
+                <td class="num">20.7 ms</td>
+              </tr>
+              <tr>
+                <td>brandxtract (Pure GBDT)</td>
+                <td class="num">86.3%</td>
+                <td class="num">51.8% (0.170)</td>
+                <td class="num">79.2%</td>
+                <td class="num">76.9%</td>
+                <td class="num">61.6%</td>
+                <td class="num">50.9%</td>
+                <td class="num">64.1%</td>
+                <td class="num">26.1 ms</td>
+              </tr>
+              <tr class="winner">
+                <td>brandxtract (GBDT + Prior)</td>
+                <td class="num">87.9%</td>
+                <td class="num">53.0% (0.164)</td>
+                <td class="num">80.8%</td>
+                <td class="num">76.9%</td>
+                <td class="num">64.3%</td>
+                <td class="num">51.9%</td>
+                <td class="num">64.1%</td>
+                <td class="num">25.9 ms</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <strong>How the 4 methods work:</strong>
+          <ul style="margin: 6px 0 0; padding-left: 18px;">
+            <li><strong>Naive Frequency</strong>: picks strictly by raw occurrence count (top color = background, 2nd = text, first chromatic color <code>C &gt; 0.04</code> = primary, first font/logo = winner). Zero semantic rules or ML.</li>
+            <li><strong>Rule-Based Heuristic (<code>mode: "heuristic"</code>)</strong>: a strong hand-crafted linear scorer (<code>sigmoid(w · x)</code>) over all 71 features — rewarding <code>body</code>/CTA/<code>h1</code> selectors, CSS vars, <code>theme-color</code>, OKLab chroma, and <code>&lt;header&gt;&lt;a href="/"&gt;</code> logos while penalizing status-error colors, generic fonts, and tiny UI/footer icons. Strong on clean SaaS sites, but brittle on non-linear edge cases across messy Tranco sites.</li>
+            <li><strong>Pure GBDT (<code>mode: "gbdt-pure"</code>)</strong>: 100% raw quantized LightGBM tree scores across all 9 models with zero heuristic blending.</li>
+            <li><strong>GBDT + Prior (default <code>mode: "gbdt"</code>)</strong>: keeps <strong>100% Pure GBDT</strong> for <code>primary</code>/<code>secondary</code>, <strong>90/10</strong> for <code>heading font</code>/<code>logo</code>, and <strong>72/28</strong> for <code>background</code>/<code>surface</code>/<code>text</code> to counter light-mode class imbalance (~80% of web pages are light-mode), adding +1.6 pts on Theme &amp; Background and +2.7 pts on Text.</li>
+          </ul>
+        </div>
+
+        <div class="bars">
+          <div>
+            <div class="bar-head">Theme (Light / Dark)</div>
+            <div class="bar-row"><span class="bar-name">Naive Frequency</span><div class="bar-track"><div class="bar-fill naive" style="width:71%"></div></div><span class="bar-num">71.0%</span></div>
+            <div class="bar-row"><span class="bar-name">Rule-Based Heuristic</span><div class="bar-track"><div class="bar-fill heur" style="width:75.8%"></div></div><span class="bar-num">75.8%</span></div>
+            <div class="bar-row"><span class="bar-name">Pure GBDT</span><div class="bar-track"><div class="bar-fill gbdt-pure" style="width:86.3%"></div></div><span class="bar-num">86.3%</span></div>
+            <div class="bar-row"><span class="bar-name">GBDT + Prior</span><div class="bar-track"><div class="bar-fill gbdt" style="width:87.9%"></div></div><span class="bar-num">87.9%</span></div>
+          </div>
+          <div>
+            <div class="bar-head">Background Color</div>
+            <div class="bar-row"><span class="bar-name">Naive Frequency</span><div class="bar-track"><div class="bar-fill naive" style="width:56.9%"></div></div><span class="bar-num">56.9%</span></div>
+            <div class="bar-row"><span class="bar-name">Rule-Based Heuristic</span><div class="bar-track"><div class="bar-fill heur" style="width:64.6%"></div></div><span class="bar-num">64.6%</span></div>
+            <div class="bar-row"><span class="bar-name">Pure GBDT</span><div class="bar-track"><div class="bar-fill gbdt-pure" style="width:79.2%"></div></div><span class="bar-num">79.2%</span></div>
+            <div class="bar-row"><span class="bar-name">GBDT + Prior</span><div class="bar-track"><div class="bar-fill gbdt" style="width:80.8%"></div></div><span class="bar-num">80.8%</span></div>
+          </div>
+          <div>
+            <div class="bar-head">Primary Color (OKLab ΔE &lt; 0.065)</div>
+            <div class="bar-row"><span class="bar-name">Naive Frequency</span><div class="bar-track"><div class="bar-fill naive" style="width:44.6%"></div></div><span class="bar-num">44.6%</span></div>
+            <div class="bar-row"><span class="bar-name">Rule-Based Heuristic</span><div class="bar-track"><div class="bar-fill heur" style="width:45.8%"></div></div><span class="bar-num">45.8%</span></div>
+            <div class="bar-row"><span class="bar-name">Pure GBDT</span><div class="bar-track"><div class="bar-fill gbdt-pure" style="width:51.8%"></div></div><span class="bar-num">51.8%</span></div>
+            <div class="bar-row"><span class="bar-name">GBDT + Prior</span><div class="bar-track"><div class="bar-fill gbdt" style="width:53.0%"></div></div><span class="bar-num">53.0%</span></div>
+          </div>
+          <div>
+            <div class="bar-head">Text Color (+20.5 pts vs Heuristic)</div>
+            <div class="bar-row"><span class="bar-name">Naive Frequency</span><div class="bar-track"><div class="bar-fill naive" style="width:29.5%"></div></div><span class="bar-num">29.5%</span></div>
+            <div class="bar-row"><span class="bar-name">Rule-Based Heuristic</span><div class="bar-track"><div class="bar-fill heur" style="width:43.8%"></div></div><span class="bar-num">43.8%</span></div>
+            <div class="bar-row"><span class="bar-name">Pure GBDT</span><div class="bar-track"><div class="bar-fill gbdt-pure" style="width:61.6%"></div></div><span class="bar-num">61.6%</span></div>
+            <div class="bar-row"><span class="bar-name">GBDT + Prior</span><div class="bar-track"><div class="bar-fill gbdt" style="width:64.3%"></div></div><span class="bar-num">64.3%</span></div>
+          </div>
+          <div>
+            <div class="bar-head">Brand Logo (4.4× Naive)</div>
+            <div class="bar-row"><span class="bar-name">Naive Frequency</span><div class="bar-track"><div class="bar-fill naive" style="width:14.6%"></div></div><span class="bar-num">14.6%</span></div>
+            <div class="bar-row"><span class="bar-name">Rule-Based Heuristic</span><div class="bar-track"><div class="bar-fill heur" style="width:52.4%"></div></div><span class="bar-num">52.4%</span></div>
+            <div class="bar-row"><span class="bar-name">Pure GBDT</span><div class="bar-track"><div class="bar-fill gbdt-pure" style="width:64.1%"></div></div><span class="bar-num">64.1%</span></div>
+            <div class="bar-row"><span class="bar-name">GBDT + Prior</span><div class="bar-track"><div class="bar-fill gbdt" style="width:64.1%"></div></div><span class="bar-num">64.1%</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>2. Candidate Recall Ceiling (Raw HTML + 3 CSS)</h2>
+        <p>Before upgrading models, we measured how often the oracle ground truth even appeared in the parsed candidate list (without running JS or loading stylesheets #4+):</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Role</th><th class="num">Candidate Ceiling</th><th class="num">Current Top-1</th><th>Primary limiting factor</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>background</code></td><td class="num">94.7%</td><td class="num">80.8%</td><td>Dark mode set via JS class toggle or CSS-in-JS.</td></tr>
+              <tr><td><code>logo</code></td><td class="num">91.9%</td><td class="num">64.1%</td><td>Multiple light/dark logo variants inside header.</td></tr>
+              <tr><td><code>text</code></td><td class="num">90.7%</td><td class="num">64.3%</td><td>Multiple readable dark shades (<code>#111</code> vs <code>#334155</code>).</td></tr>
+              <tr><td><code>surface</code></td><td class="num">90.6%</td><td class="num">76.9%</td><td>Subtle card/panel tints near background lightness.</td></tr>
+              <tr><td><code>primary</code></td><td class="num">80.4%</td><td class="num">53.0%</td><td>Primary vs secondary accent ambiguity &amp; DOM oracle noise.</td></tr>
+              <tr><td><code>heading font</code></td><td class="num">70.7%</td><td class="num">51.9%</td><td>~29% of sites load webfonts dynamically via JS / <code>@import</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2>3. Step-by-Step Story: Small Dataset vs. Real-World Scale</h2>
+        <p>
+          One of the most interesting empirical findings of this project was watching <strong>when</strong> a learned GBDT actually beats a strong hand-crafted rule-based heuristic — and when it does not:
+        </p>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Iteration</th>
+                <th>Dataset</th>
+                <th class="num">Heuristic Primary / BG / Text / Logo</th>
+                <th class="num">GBDT Primary / BG / Text / Logo</th>
+                <th>Key Takeaway</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Step 1</strong></td>
+                <td>169 curated SaaS sites (26 test)</td>
+                <td class="num">50.0 / 73.1 / 42.3 / 68.2%</td>
+                <td class="num">50.0 / 73.1 / 42.3 / 68.2%</td>
+                <td>Almost tied: tidy SaaS CSS vars favor rules, and N=143 is small for 34-feature trees.</td>
+              </tr>
+              <tr>
+                <td><strong>Step 2</strong></td>
+                <td>910 Tranco sites (150 test)</td>
+                <td class="num">31.8 / 60.7 / 30.7 / 46.3%</td>
+                <td class="num">50.5 / 72.7 / 41.3 / 60.2%</td>
+                <td>Real web breaks rules; GBDT jumps ahead by <strong>+10 to +18.7 pts</strong> everywhere.</td>
+              </tr>
+              <tr class="winner">
+                <td><strong>Step 3</strong></td>
+                <td>862 unique sites + error-analysis features (130 test)</td>
+                <td class="num">45.8 / 64.6 / 43.8 / 52.4%</td>
+                <td class="num">53.0 / 80.8 / 64.3 / 64.1%</td>
+                <td>2-pass CSS vars + UI-icon logo features push BG &gt;80%, Theme 87.9%, Text +20.5 pts.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Step 1 — Small Curated Dataset (169 SaaS Sites): Why Heuristic Nearly Tied GBDT</h3>
+        <ul>
+          <li>On clean modern SaaS landing pages (Stripe, Linear, Vercel, etc.) where <code>:root { --primary: ... }</code> and <code>body { background: ... }</code> are explicit, our hand-tuned linear heuristic already scored <code>50.0%</code> Primary, <code>73.1%</code> Background, and <code>68.2%</code> Logo — nearly matching the 143-site GBDT (classic bias–variance tradeoff at small N).</li>
+          <li><strong>Early-stopping gotcha</strong>: Training LightGBM with <code>scale_pos_weight=12</code> and unweighted logloss made trees stop at iteration 1. Switching to 5-fold GroupKFold CV over <code>binary</code> and <code>lambdarank</code> lifted <code>color_primary</code> val AUC from <code>0.787</code> to <code>0.940</code>.</li>
+          <li><strong>2.6× speedup from 1 line</strong>: Profiling ~800 KB real sites exposed <code>html.toLowerCase()</code> running inside the tag loop on every <code>&lt;script&gt;</code> and <code>&lt;svg&gt;</code>. Precomputing <code>htmlLower</code> once cut real-world median latency from <code>94 ms</code> to <code>25.9 ms</code> (<code>2.9 ms</code> on 18 KB HTML).</li>
+        </ul>
+
+        <h3>Step 2 — Scaling to ~1,000 Domains (910 Real Tranco Sites): Where GBDT Pulls Away</h3>
+        <ul>
+          <li>We filtered Tranco Top 1M to remove CDN/ad-tech/DNS/API hosts and crawled <strong>910 real websites</strong> locally with system Chromium (~13 min) — including WordPress, Shopify, news portals, legacy CSS, and multilingual brands.</li>
+          <li>On the messy real web (no neat CSS custom properties, dozens of conflicting colors and icons), the rule-based heuristic dropped sharply (<code>Primary: 31.8%</code>, <code>Background: 60.7%</code>, <code>Text: 30.7%</code>, <code>Logo: 46.3%</code>), while quantized GBDT learned non-linear feature interactions and beat it across every single role by <strong>+9.8 to +18.7 percentage points</strong>.</li>
+        </ul>
+
+        <h3>Step 3 — Candidate Ceiling &amp; Targeted Error Analysis (Zero Re-Crawl)</h3>
+        <ul>
+          <li><strong>Dark-mode 2-level CSS variables</strong>: Every top background miss (<code>vite.dev</code>, <code>arc.net</code>, <code>railway.com</code>, <code>launchdarkly.com</code>) used chained or forward-referenced <code>var(--*)</code>. Adding a 2-pass 4-hop CSS var resolver + <code>page_bg_is_dark</code> &amp; <code>body_bg_share</code> lifted Background to <strong>80.8%</strong> and Theme to <strong>87.9%</strong>.</li>
+          <li><strong>Header UI SVG icons vs brand logos</strong>: Tiny <code>18×18</code> search/menu SVGs in <code>&lt;header&gt;</code> were beating <code>&lt;img class="logo"&gt;</code>. Adding <code>viewBox</code> dimensions, <code>is_first_in_header</code>, <code>has_ui_icon_keyword</code>, and <code>is_tiny_square_icon</code> pushed Logo to <strong>64.1%</strong>.</li>
+          <li><strong>Where <code>brandxtract</code> beat the Playwright DOM oracle</strong>: On <code>yahoo.com</code> (<code>#7d2eff</code>), <code>wordpress.org</code> (<code>#3858e9</code>), <code>icloud.com</code> (<code>#0071e3</code>), <code>ikea.com</code> (<code>#0058a3</code>), and <code>paper.id</code> (<code>#32a3e9</code>), <code>brandxtract</code> extracted the true visual brand color even when the DOM oracle picked gray chrome or default <code>#0000ee</code> links.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    brandxtract · MIT License · Inspired by <a href="https://webxtract.taekim.dev/" target="_blank" rel="noopener">webxtract</a> · <a href="./index.html">Playground</a> · <a href="./docs.html">Docs</a> · <a href="https://github.com/Ucok23/brandxtract" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+</body>
+</html>

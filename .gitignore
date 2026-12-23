@@ -1,0 +1,11 @@
+node_modules/
+dist/
+_site/
+*.tgz
+.DS_Store
+training/data/
+training/cache/
+training/.venv/
+training/__pycache__/
+*.pyc
+.wrangler/

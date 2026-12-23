@@ -1,0 +1,12 @@
+{
+  "name": "brandxtract-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node packages/brandxtract/scripts/build.mjs",
+    "build:site": "node scripts/build-site.mjs",
+    "test": "node --test packages/brandxtract/test/*.test.ts",
+    "bench": "node packages/brandxtract/test/bench.mjs",
+    "demo": "node scripts/build-site.mjs && node scripts/serve-demo.mjs"
+  }
+}

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build zero-dep ESM package and verify size
+        run: node packages/brandxtract/scripts/build.mjs
+
+      - name: Run unit and BXG1 quantization tests
+        run: node --test packages/brandxtract/test/*.test.ts
+
+      - name: Run local latency benchmark
+        run: node packages/brandxtract/test/bench.mjs
+
+      - name: Build static site bundle and smoke-test compiled dist
+        run: |
+          node scripts/build-site.mjs
+          node -e 'import("./_site/dist/index.js").then(m => { const b = m.extractBrand("<body style=\"background:#09090b;color:#fafafa\"><button style=\"background:#a3e635\">Go</button></body>"); if (b.meta.engine !== "gbdt" || !b.colors.primary) process.exit(1); console.log("dist smoke ok:", b.meta.engine, b.colors.primary.hex); })'
+
+      - name: Verify Python training scripts and Colab notebook JSON
+        run: |
+          python3 -m py_compile training/bxg1.py training/build_url_list.py training/crawl_and_label.py training/train_and_export.py training/benchmark.py
+          python3 -c 'import json; nb = json.load(open("training/brandxtract_colab.ipynb")); assert len(nb["cells"]) >= 7'

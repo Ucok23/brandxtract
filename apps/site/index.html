@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>brandxtract — Tiny ML Brand Token Extractor</title>
+  <meta name="description" content="Extract brand colors, theme, typography, logo, and CSS variables from raw HTML/CSS in milliseconds using 9 quantized LightGBM models (60.4 KB gzip, 0 deps)." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="./index.html">brandxtract</a>
+      <nav class="nav">
+        <a href="./index.html" class="active">Playground</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="https://github.com/Ucok23/brandxtract" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <h1>brandxtract</h1>
+      <p>
+        Extract brand colors, theme, typography, logo, and <code>--ds-*</code> CSS custom properties from raw HTML &amp; CSS using 9 float16-quantized LightGBM models. Runs locally on CPU with no browser, no <code>jsdom</code>, and no LLM calls.
+      </p>
+      <div class="spec-line">
+        <span><strong>60.4 KB</strong> gzip total</span>
+        <span>·</span>
+        <span><strong>612</strong> trees (<code>BXG1</code>)</span>
+        <span>·</span>
+        <span><strong>0</strong> runtime deps</span>
+        <span>·</span>
+        <span><strong>87.9%</strong> theme / <strong>80.8%</strong> bg acc (130 unseen sites)</span>
+        <span>·</span>
+        <span>Node · CF Workers · Browser</span>
+      </div>
+    </section>
+
+    <section class="input-section">
+      <div class="input-bar-row">
+        <span class="label-sm">Website URL</span>
+        <div class="text-tabs" id="input-tabs">
+          <button type="button" class="text-tab active" data-input-tab="url">URL</button>
+          <button type="button" class="text-tab" data-input-tab="html">Paste HTML / CSS</button>
+        </div>
+      </div>
+
+      <form class="url-form" id="url-form">
+        <input id="url-input" type="text" placeholder="https://stripe.com" autocomplete="url" />
+        <button type="submit" class="btn-submit" id="extract-btn">Extract</button>
+      </form>
+
+      <div class="samples-line" id="sample-chips">
+        <span>Snapshots:</span>
+      </div>
+      <div class="samples-line" id="live-chips">
+        <span>Live URLs:</span>
+        <button type="button" class="sample-btn" data-live-url="https://stripe.com">stripe.com</button>
+        <button type="button" class="sample-btn" data-live-url="https://tailwindcss.com">tailwindcss.com</button>
+        <button type="button" class="sample-btn" data-live-url="https://linear.app">linear.app</button>
+        <button type="button" class="sample-btn" data-live-url="https://github.com">github.com</button>
+      </div>
+
+      <div class="status-line ok" id="status-bar">
+        <span id="status-text">Ready</span>
+        <span id="stats-pill">—</span>
+      </div>
+
+      <div class="raw-drawer" id="raw-drawer">
+        <textarea id="html-input" spellcheck="false" placeholder="Paste raw HTML + inline &lt;style&gt; here (e.g. output of curl -sL https://example.com)..."></textarea>
+      </div>
+    </section>
+
+    <section class="inspector">
+      <div>
+        <div class="panel-head">
+          <span class="label-sm">Extracted Tokens</span>
+          <div class="mode-select" id="mode-switch" title="Compare inference engines live">
+            <button type="button" data-mode="gbdt" class="active">GBDT+Prior</button>
+            <button type="button" data-mode="gbdt-pure">Pure GBDT</button>
+            <button type="button" data-mode="heuristic">Heuristic</button>
+          </div>
+        </div>
+
+        <div class="swatches" id="swatches"></div>
+        <table class="meta-table" id="meta-table"></table>
+
+        <div class="panel-head" style="margin-top: 22px;">
+          <div class="text-tabs" id="out-tabs">
+            <button type="button" class="text-tab active" data-tab="css">--ds-* CSS</button>
+            <button type="button" class="text-tab" data-tab="json">JSON</button>
+          </div>
+          <button type="button" class="copy-btn" id="copy-btn">Copy</button>
+        </div>
+        <pre id="code-out"></pre>
+      </div>
+
+      <div>
+        <div class="panel-head">
+          <span class="label-sm">Rendered Token Preview</span>
+          <span class="label-sm" id="preview-theme-lbl">—</span>
+        </div>
+        <div class="preview-frame">
+          <div class="preview-chrome">
+            <span class="preview-dots"><i></i><i></i><i></i></span>
+            <span id="preview-host">preview</span>
+            <span></span>
+          </div>
+          <div id="preview-card"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    brandxtract · MIT License · Inspired by <a href="https://webxtract.taekim.dev/" target="_blank" rel="noopener">webxtract</a> · <a href="./docs.html">Docs</a> · <a href="./benchmarks.html">Benchmarks</a> · <a href="https://github.com/Ucok23/brandxtract" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

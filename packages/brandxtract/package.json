@@ -1,0 +1,55 @@
+{
+  "name": "brandxtract",
+  "version": "0.1.0",
+  "description": "Tiny, zero-dependency ML brand design-token extractor (colors, fonts, logo, radius, CSS vars) from raw HTML/CSS in <5 ms.",
+  "license": "MIT",
+  "author": "Ucok23",
+  "homepage": "https://ucok23.github.io/brandxtract/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ucok23/brandxtract.git",
+    "directory": "packages/brandxtract"
+  },
+  "bugs": {
+    "url": "https://github.com/Ucok23/brandxtract/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "index.d.ts",
+    "fetch.d.ts",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./fetch": {
+      "types": "./fetch.d.ts",
+      "import": "./dist/fetch.js"
+    }
+  },
+  "types": "./index.d.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "brand",
+    "design-tokens",
+    "css",
+    "html",
+    "gbdt",
+    "tiny-ml",
+    "cloudflare-workers",
+    "colors",
+    "typography",
+    "logo"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.ts",
+    "bench": "node test/bench.mjs"
+  }
+}

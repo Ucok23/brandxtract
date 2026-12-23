@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Docs — brandxtract</title>
+  <meta name="description" content="How to use brandxtract without npm, API reference, Cloudflare Workers and browser recipes, BXG1 binary format, and local/Colab training." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="./index.html">brandxtract</a>
+      <nav class="nav">
+        <a href="./index.html">Playground</a>
+        <a href="./docs.html" class="active">Docs</a>
+        <a href="./benchmarks.html">Benchmarks</a>
+        <a href="https://github.com/Ucok23/brandxtract" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="docs-grid">
+      <aside class="toc">
+        <p class="toc-title">On this page</p>
+        <a href="#install">How to Use (No npm)</a>
+        <a href="#quickstart">Quick Examples</a>
+        <a href="#api">API Reference</a>
+        <a href="#runtimes">CF Workers &amp; Browser</a>
+        <a href="#architecture">Pipeline &amp; Features</a>
+        <a href="#bxg1">BXG1 Binary Format</a>
+        <a href="#training">Training &amp; Colab</a>
+      </aside>
+
+      <article class="article">
+        <section id="install">
+          <h2>How to Use (Without npm)</h2>
+          <p>
+            <code>brandxtract</code> is not published to the npm registry yet. Because it has <strong>zero runtime dependencies</strong> and compiles to 9 plain ES module files (<code>60.4 KB</code> gzip total), you can use it immediately in any of four ways:
+          </p>
+
+          <h3>1. Clone &amp; Build Locally (Node 20+, Workers, Bundlers)</h3>
+          <pre><code>git clone https://github.com/Ucok23/brandxtract.git
+cd brandxtract
+node packages/brandxtract/scripts/build.mjs   # emits packages/brandxtract/dist/*.js</code></pre>
+          <p>Then import directly from the built ESM files (or link the local package via <code>"brandxtract": "file:../brandxtract/packages/brandxtract"</code> in your project's <code>package.json</code>):</p>
+          <pre><code>import { extractBrand } from "./packages/brandxtract/dist/index.js";
+import { fetchBrand } from "./packages/brandxtract/dist/fetch.js";</code></pre>
+
+          <h3>2. Direct ES Module Import from GitHub Pages (Browser / Deno)</h3>
+          <p>This site serves the compiled ES modules directly at <code>./dist/index.js</code>. You can import them in a browser or Deno with zero install:</p>
+          <pre><code>&lt;script type="module"&gt;
+  import { extractBrand } from "https://ucok23.github.io/brandxtract/dist/index.js";
+  const tokens = extractBrand(html, { url: "https://example.com" });
+  console.log(tokens.cssVars);
+&lt;/script&gt;</code></pre>
+
+          <h3>3. Vendor <code>dist/</code> into Your Repo</h3>
+          <p>Copy <code>packages/brandxtract/dist/</code> + <code>packages/brandxtract/index.d.ts</code> into your own project (e.g. <code>src/vendor/brandxtract/</code>). No <code>npm install</code>, no build plugin, no native binaries.</p>
+
+          <h3>4. Node 22+ Native TypeScript (Zero Build Step)</h3>
+          <p>On Node 22.6+ / 24 / 26, you can run directly against the TypeScript source without building:</p>
+          <pre><code>node -e 'import("./packages/brandxtract/src/fetch.ts").then(async m =&gt; {
+  console.log(await m.fetchBrand("https://stripe.com"));
+})'</code></pre>
+
+          <div class="callout">
+            <strong>Running the playground locally without CORS limits:</strong> run <code>node scripts/build-site.mjs &amp;&amp; node scripts/serve-demo.mjs</code> and open <code>http://127.0.0.1:4173</code>. The local server includes a <code>/__fetch</code> proxy so any live URL works in one click.
+          </div>
+        </section>
+
+        <section id="quickstart">
+          <h2>Quick Examples</h2>
+          <h3>Pure Extraction (Zero Network)</h3>
+          <pre><code>import { extractBrand } from "./packages/brandxtract/dist/index.js";
+
+const brand = extractBrand(html, {
+  url: "https://stripe.com",        // optional: resolves relative logo URLs (never fetched)
+  stylesheets: [mainCss],           // optional: external CSS strings if already fetched
+});
+
+console.log(brand.theme);               // "light" | "dark"
+console.log(brand.colors.primary?.hex); // "#635bff"
+console.log(brand.fonts.heading);       // { family: "Sohne", source: "font-face", confidence: 0.89 }
+console.log(brand.logo);                // { kind: "inline-svg", svg: "&lt;svg...", confidence: 0.91 }
+console.log(brand.cssVars);             // { "--ds-color-primary": "#635bff", ... }</code></pre>
+
+          <h3>Fetch URL + Up to 3 Stylesheets (Node / Cloudflare Workers)</h3>
+          <pre><code>import { fetchBrand } from "./packages/brandxtract/dist/fetch.js";
+
+const brand = await fetchBrand("https://linear.app", {
+  maxStylesheets: 3,
+  timeoutMs: 8000,
+});</code></pre>
+        </section>
+
+        <section id="api">
+          <h2>API Reference</h2>
+          <h3><code>extractBrand(html, options?)</code></h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Option</th><th>Type</th><th>Default</th><th>Description</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>url</code></td><td><code>string</code></td><td><code>undefined</code></td><td>Base URL for resolving relative logo/icon paths (never fetched).</td></tr>
+                <tr><td><code>stylesheets</code></td><td><code>string[]</code></td><td><code>[]</code></td><td>Optional external CSS stylesheet strings.</td></tr>
+                <tr><td><code>mode</code></td><td><code>"auto" | "gbdt" | "gbdt-pure" | "heuristic"</code></td><td><code>"auto"</code></td><td><code>"auto"</code>/<code>"gbdt"</code> uses quantized GBDT + calibrated prior; <code>"gbdt-pure"</code> uses raw tree scores; <code>"heuristic"</code> forces the rule baseline.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Pure GBDT vs GBDT + Prior</h3>
+          <p>
+            <code>brandxtract</code> ships both raw ML inference (<code>mode: "gbdt-pure"</code>) and a lightly prior-regularized default (<code>mode: "gbdt"</code> / <code>"auto"</code>):
+          </p>
+          <ul>
+            <li><strong>Pure GBDT (<code>"gbdt-pure"</code>)</strong>: 100% quantized LightGBM probabilities (<code>sigmoid(tree_sum)</code>) across all 9 models. Best if you want pure learned rankings with zero hand-crafted weights.</li>
+            <li><strong>GBDT + Prior (default <code>"auto"</code> / <code>"gbdt"</code>)</strong>: uses <strong>100% Pure GBDT</strong> for <code>primary</code> and <code>secondary</code> accents, <strong>90% GBDT + 10% prior</strong> for <code>heading font</code> and <code>logo</code>, <strong>72% GBDT + 28% prior</strong> for <code>background</code>/<code>surface</code>/<code>text</code>/<code>mutedText</code>, and <strong>65% GBDT + 35% prior</strong> for <code>body font</code>. This stabilizes dark-mode detection when training data is ~80% light-mode websites.</li>
+            <li>
+              <strong>Heuristic (<code>"heuristic"</code>)</strong>: a hand-tuned linear weighted scorer (<code>sigmoid(w · x)</code>) over the exact same 71 features, plus WCAG/OKLab post-processing — <em>not</em> a naive frequency count:
+              <ul>
+                <li><em>Primary</em> rewards <code>var_brand_primary</code>, <code>&lt;meta theme-color&gt;</code>, CTA backgrounds, logo SVG fills, and OKLab chroma while penalizing neutral/body/status-error colors.</li>
+                <li><em>Background / Surface / Text</em> reward explicit <code>html</code>/<code>body</code>/<code>.card</code>/<code>h1</code> selectors, CSS vars, and OKLab contrast while penalizing opposite roles (e.g., <code>text_body_html</code> penalized for background).</li>
+                <li><em>Fonts &amp; Logo</em> reward Google Fonts / <code>@font-face</code>, <code>&lt;header&gt;&lt;a href="/"&gt;</code>, first-in-header placement, and JSON-LD while penalizing generic/system fonts, tiny square UI icons (search/menu/social), and footer icons.</li>
+              </ul>
+              It works well on tidy modern SaaS pages, serves as the zero-weight fallback if <code>weights.ts</code> is omitted, and acts as the ablation baseline in our benchmarks — but hits a ceiling on messy real-world sites with non-linear interactions (e.g. red brands vs red error banners, monochrome brands, or legacy CSS without custom properties).
+            </li>
+          </ul>
+
+          <h3>Return Type (<code>BrandTokens</code>)</h3>
+          <pre><code>{
+  colors: { primary, secondary, background, surface, text, mutedText },
+  theme: "light" | "dark",
+  fonts: { heading, body, mono },
+  logo: { url, svg, kind, confidence } | null,
+  radius: number | null,
+  cssVars: Record&lt;string, string&gt;, // --ds-color-primary, --ds-color-bg, ...
+  meta: { name, tagline, engine, latencyMs, candidateCounts }
+}</code></pre>
+
+          <h3><code>extractFeatures(html, options?)</code></h3>
+          <p>Returns the deterministic candidate feature matrices (<code>37</code> color, <code>14</code> font, <code>20</code> logo features). Training invokes this exact function via Node.js to prevent train/serve skew.</p>
+        </section>
+
+        <section id="runtimes">
+          <h2>Cloudflare Workers &amp; Live Proxy</h2>
+          <p><code>brandxtract</code> uses no Node-only APIs and no <code>eval</code> / <code>new Function</code>, so it runs directly inside Cloudflare Workers isolates:</p>
+          <pre><code>import { fetchBrand } from "./vendor/brandxtract/fetch.js";
+
+export default {
+  async fetch(req: Request): Promise&lt;Response&gt; {
+    const target = new URL(req.url).searchParams.get("url");
+    if (!target) return new Response("Missing ?url=", { status: 400 });
+    return Response.json(await fetchBrand(target, { maxStylesheets: 3 }));
+  },
+};</code></pre>
+          <p>If you deploy this playground to GitHub Pages and want reliable live URL fetching without public CORS relays, deploy the 55-line SSRF-safe Worker in <code>apps/proxy/index.js</code> (Cloudflare Workers free tier: 100k req/day) and pass <code>?proxy=https://your-worker.workers.dev</code>.</p>
+        </section>
+
+        <section id="architecture">
+          <h2>Pipeline &amp; Feature Set (71 Features)</h2>
+          <ol>
+            <li><strong>Pass 1 — Multi-hop CSS variable harvester</strong>: collects all <code>--*</code> custom properties across <code>&lt;style&gt;</code> and external stylesheets, resolving chains up to 4 hops (e.g. <code>--page-bg: var(--zinc-950)</code>) plus bare RGB/HSL channels.</li>
+            <li><strong>Pass 2 — Streaming HTML/CSS/Tailwind/SVG scanner</strong>: parses hex, rgb/rgba, hsl/hsla, oklch, named colors, Tailwind v3/v4 utilities, Google Fonts / <code>@font-face</code>, JSON-LD / header logos, and border radii without <code>jsdom</code>.</li>
+            <li><strong>OKLab perceptual clustering</strong>: merges near-duplicates with tighter tolerance for neutrals (<code>ΔE &lt; 0.008</code>) than chromatic colors (<code>ΔE &lt; 0.024</code>) so subtle <code>background</code> vs <code>surface</code> pairs remain distinct.</li>
+            <li><strong>9 quantized LightGBM models</strong>: scores candidates using <strong>37 color features</strong> (OKLCH, semantic var tokens, DOM selector hits, <code>contrast_vs_top_bg</code>, <code>body_bg_share</code>, <code>page_bg_is_dark</code>), <strong>14 font features</strong>, and <strong>20 logo features</strong> (<code>viewBox</code> dimensions, <code>is_first_in_header</code>, <code>has_ui_icon_keyword</code>, <code>is_tiny_square_icon</code>).</li>
+            <li><strong>Perceptual post-processor</strong>: enforces WCAG 2.1 text contrast and OKLab role separation.</li>
+          </ol>
+        </section>
+
+        <section id="bxg1">
+          <h2>BXG1 Quantized Binary Format</h2>
+          <p>All 9 models (<strong>612 trees</strong>) compile into a single <strong>33.5 KB gzip</strong> (53.8 KB raw) binary buffer decoded once into a <code>Uint8Array</code>:</p>
+          <pre><code>Header: "BXG1" (4B) + numModels (u8)
+Per model: nameLen (u8) + name + baseScore (f32 LE) + numFeatures (u8)
+           + numTrees (u16 LE) + byteLen (u32 LE) + pre-order trees
+
+Internal node (5B): [featIdx: u8 (0..254), threshold: IEEE-754 f16 (2B), rightOffset: u16 (2B)]
+                    (left child always immediately follows at pos + 5)
+Leaf node (3B):     [0xFF: u8, leafValue: IEEE-754 f16 (2B)]</code></pre>
+          <p>Python (<code>training/bxg1.py</code>) and TypeScript (<code>packages/brandxtract/src/gbdt.ts</code>) are checked on every export for bit-exact parity: <code>maxRawDiff = 0</code>, <code>maxProbDiff = 0</code>.</p>
+        </section>
+
+        <section id="training">
+          <h2>Reproducing Training (Local or Colab)</h2>
+          <p>LightGBM training on ~900 sites takes under 1 minute on CPU. You can run locally with <code>uv</code> + system Chromium, or open <code>training/brandxtract_colab.ipynb</code> in Google Colab.</p>
+          <pre><code>uv venv --python 3.12 training/.venv
+uv pip install --python training/.venv/bin/python lightgbm numpy scikit-learn playwright httpx tqdm
+
+# 1. Build clean 1,500-domain list (seed + filtered Tranco Top 1M)
+training/.venv/bin/python training/build_url_list.py --out training/urls_1k.txt --target 1500
+
+# 2. Crawl &amp; label via Playwright Computed-Style Oracle (resumable JSONL)
+training/.venv/bin/python training/crawl_and_label.py \
+  --urls training/urls_1k.txt --out training/data/crawled.jsonl --concurrency 10 --target-saved 1000
+
+# 3. Extract TS features, train 9 models (5-fold GroupKFold CV), verify parity, export weights.ts
+training/.venv/bin/python training/train_and_export.py \
+  --data training/data/crawled.jsonl --out packages/brandxtract/src/weights.ts \
+  --n-estimators 80 --max-depth 4 --num-leaves 12
+
+# 4. Rebuild dist/, run tests, and run 4-way held-out benchmark
+node packages/brandxtract/scripts/build.mjs
+node --test packages/brandxtract/test/*.test.ts
+training/.venv/bin/python training/benchmark.py --data training/data/crawled.jsonl</code></pre>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    brandxtract · MIT License · Inspired by <a href="https://webxtract.taekim.dev/" target="_blank" rel="noopener">webxtract</a> · <a href="./index.html">Playground</a> · <a href="./benchmarks.html">Benchmarks</a> · <a href="https://github.com/Ucok23/brandxtract" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+</body>
+</html>
