@@ -4,7 +4,7 @@ Tiny, zero-dependency ML brand design-token extractor (**colors, theme, typograp
 
 Runs identically in **Node.js 20+**, **Cloudflare Workers**, and **browsers** (**60.4 KB gzip / 54.0 KB brotli** including all 9 quantized LightGBM models).
 
-- **Live Playground & Docs**: https://ucok23.github.io/brandxtract/
+- **Live Playground, Docs & Edge API**: https://brandextract.rekarta.com
 - **Repository**: https://github.com/Ucok23/brandxtract
 
 ---
@@ -47,13 +47,19 @@ const brand = await fetchBrand("https://linear.app", { maxStylesheets: 3, timeou
 
 ### 3. Direct ES Module Import in Browser / Deno (Zero Install)
 
-Once GitHub Pages is enabled, import directly from the deployed static bundle:
+Import directly from the Cloudflare Worker static bundle:
 
 ```html
 <script type="module">
-  import { extractBrand } from "https://ucok23.github.io/brandxtract/dist/index.js";
+  import { extractBrand } from "https://brandextract.rekarta.com/dist/index.js";
   console.log(extractBrand(html, { url: "https://example.com" }).cssVars);
 </script>
+```
+
+Or call the live Edge JSON API directly:
+
+```bash
+curl "https://brandextract.rekarta.com/api/extract?url=https://stripe.com"
 ```
 
 ### 4. Vendor `dist/` Into Your Own Repo
@@ -107,11 +113,11 @@ node scripts/serve-demo.mjs                       # local playground + /__fetch 
 brandxtract/
 ├── packages/brandxtract/   # zero-dep ESM + TypeScript library
 ├── docs/                   # markdown documentation (API, architecture, training story)
-├── apps/site/              # GitHub Pages static site (Playground + Docs + Benchmarks)
-├── apps/proxy/             # optional 55-line Cloudflare Worker CORS relay for live demo URLs
+├── apps/site/              # Static playground, docs & benchmarks (served by apps/worker)
+├── apps/worker/            # Cloudflare Worker (cf CLI) for brandextract.rekarta.com (ASSETS + /__fetch + /api/extract)
 ├── scripts/                # zero-dep static site builder & local /__fetch dev server
 ├── training/               # Tranco builder, Playwright oracle, Node feature bridge, LightGBM + BXG1 quantizer, Colab notebook
-└── .github/workflows/      # CI checks & automated GitHub Pages deployment
+└── .github/workflows/      # CI checks
 ```
 
 ## Inspiration

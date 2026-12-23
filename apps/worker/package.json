@@ -1,0 +1,25 @@
+{
+  "name": "@brandxtract/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:site": "node ../../scripts/build-site.mjs --out public",
+    "dev": "npm run prepare:site && cf dev",
+    "build": "npm run prepare:site && cf build",
+    "deploy": "npm run prepare:site && cf deploy",
+    "typecheck": "cf workers types && vp check --no-fmt"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "cf": "^1.1.0",
+    "typescript": "^7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite-plus": "1.11.1"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -4,7 +4,7 @@
   "description": "Tiny, zero-dependency ML brand design-token extractor (colors, fonts, logo, radius, CSS vars) from raw HTML/CSS in <5 ms.",
   "license": "MIT",
   "author": "Ucok23",
-  "homepage": "https://ucok23.github.io/brandxtract/",
+  "homepage": "https://brandextract.rekarta.com",
   "repository": {
     "type": "git",
     "url": "https://github.com/Ucok23/brandxtract.git",

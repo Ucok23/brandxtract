@@ -28,9 +28,9 @@ let currentStylesheets = [];
 let lastOutputText = "";
 let sourceSummary = "snapshot";
 
-const CUSTOM_PROXY =
-  new URLSearchParams(location.search).get("proxy") ||
-  (location.hostname === "127.0.0.1" || location.hostname === "localhost" ? "./__fetch" : "");
+// Same-origin Cloudflare Worker (`/__fetch`) on brandextract.rekarta.com and localhost,
+// or an explicit `?proxy=<url>` override. Falls back to public CORS relays only if `/__fetch` is absent (404).
+const CUSTOM_PROXY = new URLSearchParams(location.search).get("proxy") || "./__fetch";
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -170,22 +170,36 @@ async function handleExtractUrl(rawUrl) {
     let finalUrl = url;
 
     if (CUSTOM_PROXY) {
-      const res = await fetchViaStructuredProxy(CUSTOM_PROXY, url, 12000);
-      html = res.html;
-      sheets = res.stylesheets;
-      finalUrl = res.finalUrl;
+      try {
+        const res = await fetchViaStructuredProxy(CUSTOM_PROXY, url, 12000);
+        html = res.html;
+        sheets = res.stylesheets;
+        finalUrl = res.finalUrl;
+      } catch (proxyErr) {
+        // Fall back to public relays only if same-origin `/__fetch` doesn't exist (static-only host)
+        if (CUSTOM_PROXY === "./__fetch" && String(proxyErr).includes("404")) {
+          html = (await fetchViaCorsFallback(url, 10000)).slice(0, 1_200_000);
+        } else {
+          throw proxyErr;
+        }
+      }
     } else {
       html = (await fetchViaCorsFallback(url, 10000)).slice(0, 1_200_000);
-      const cssUrls = findStylesheetUrls(html, url, 2);
-      sheets = (
-        await Promise.all(
-          cssUrls.map((cu) =>
-            fetchViaCorsFallback(cu, 5000)
-              .then((t) => t.slice(0, 400_000))
-              .catch(() => ""),
-          ),
-        )
-      ).filter(Boolean);
+    }
+
+    if (!sheets.length && html) {
+      const cssUrls = findStylesheetUrls(html, finalUrl, 2);
+      if (cssUrls.length && CUSTOM_PROXY !== "./__fetch") {
+        sheets = (
+          await Promise.all(
+            cssUrls.map((cu) =>
+              fetchViaCorsFallback(cu, 5000)
+                .then((t) => t.slice(0, 400_000))
+                .catch(() => ""),
+            ),
+          )
+        ).filter(Boolean);
+      }
     }
 
     const fetchMs = Math.round(performance.now() - tFetch0);

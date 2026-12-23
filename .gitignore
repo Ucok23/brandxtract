@@ -1,6 +1,10 @@
 node_modules/
 dist/
 _site/
+apps/worker/public/
+.cloudflare/
+.wrangler/
+worker-configuration.d.ts
 *.tgz
 .DS_Store
 training/data/

@@ -48,13 +48,15 @@ node packages/brandxtract/scripts/build.mjs   # emits packages/brandxtract/dist/
           <pre><code>import { extractBrand } from "./packages/brandxtract/dist/index.js";
 import { fetchBrand } from "./packages/brandxtract/dist/fetch.js";</code></pre>
 
-          <h3>2. Direct ES Module Import from GitHub Pages (Browser / Deno)</h3>
-          <p>This site serves the compiled ES modules directly at <code>./dist/index.js</code>. You can import them in a browser or Deno with zero install:</p>
+          <h3>2. Direct ES Module Import (Browser / Deno)</h3>
+          <p>This Cloudflare Worker serves the compiled ES modules directly at <code>/dist/index.js</code>. You can import them in a browser or Deno with zero install:</p>
           <pre><code>&lt;script type="module"&gt;
-  import { extractBrand } from "https://ucok23.github.io/brandxtract/dist/index.js";
+  import { extractBrand } from "https://brandextract.rekarta.com/dist/index.js";
   const tokens = extractBrand(html, { url: "https://example.com" });
   console.log(tokens.cssVars);
 &lt;/script&gt;</code></pre>
+          <p>Or call the live edge JSON API directly:</p>
+          <pre><code>curl "https://brandextract.rekarta.com/api/extract?url=https://stripe.com"</code></pre>
 
           <h3>3. Vendor <code>dist/</code> into Your Repo</h3>
           <p>Copy <code>packages/brandxtract/dist/</code> + <code>packages/brandxtract/index.d.ts</code> into your own project (e.g. <code>src/vendor/brandxtract/</code>). No <code>npm install</code>, no build plugin, no native binaries.</p>
@@ -156,7 +158,7 @@ export default {
     return Response.json(await fetchBrand(target, { maxStylesheets: 3 }));
   },
 };</code></pre>
-          <p>If you deploy this playground to GitHub Pages and want reliable live URL fetching without public CORS relays, deploy the 55-line SSRF-safe Worker in <code>apps/proxy/index.js</code> (Cloudflare Workers free tier: 100k req/day) and pass <code>?proxy=https://your-worker.workers.dev</code>.</p>
+          <p>This site itself runs as a Cloudflare Worker (<code>apps/worker/</code>, deployed via <code>cf deploy</code> to <code>brandextract.rekarta.com</code>), serving static assets from <code>ASSETS</code> alongside same-origin <code>/__fetch?url=...</code> (for the browser playground) and <code>/api/extract?url=...</code> (edge JSON API).</p>
         </section>
 
         <section id="architecture">
